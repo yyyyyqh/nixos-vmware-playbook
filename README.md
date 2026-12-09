@@ -737,6 +737,7 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 | [docs/clipboard.md](docs/clipboard.md) | 剪贴板桥：为什么要自建 HTTP 通道、宿主机服务、客户机轮询、关闭方式、已知限制 |
 | [docs/vnc.md](docs/vnc.md) | VMware 内建 VNC：怎么开、PowerShell 客户端函数表、丢字符和锁屏卡死这些坑 |
 | [docs/doubao-cli/README.md](docs/doubao-cli/README.md) | 豆包 CLI：安装、nix-ld 依赖、service_unavailable 排查、SSH、二维码登录、日常用法 |
+| [docs/ime.md](docs/ime.md) | 中文输入法：fcitx5 + rime-ice 安装、KWin Wayland 前端、输入法组与坑 |
 
 ---
 
@@ -748,6 +749,7 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 ├── docs/
 │   ├── clipboard.md              宿主机 ↔ 虚拟机剪贴板桥
 │   ├── vnc.md                    VMware 内建 VNC 客户端与用法坑
+│   ├── ime.md                    中文输入法 fcitx5 + rime-ice
 │   └── doubao-cli/
 │       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
