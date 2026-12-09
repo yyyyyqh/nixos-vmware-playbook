@@ -660,7 +660,7 @@ scripts/vncx.ps1             VMware 内建 VNC 客户端
 .gitattributes               统一换行符（.sh 用 LF，.ps1/.vbs 用 CRLF）
 ```
 
-发布前做了脱敏：`root`（sudo 密码）、`nixos01`（VNC 密码）换成占位符，`echo '$SUDOPW' | sudo -S` 改成 `echo "$SUDOPW" | sudo -S`。
+发布前做了脱敏：sudo 密码和 VNC 密码都替换成占位符，`echo <密码> | sudo -S` 的写法改成从环境变量 `SUDOPW` 读取。
 
 ### 命令记录
 
