@@ -639,6 +639,91 @@ X-GNOME-Autostart-enabled=true
 - 宿主机那个服务必须开着；没开时客户机只是拉不到内容，不影响其他功能。
 - 走的是 NAT 网关 IP，如果以后 VMware 网络改成桥接，`192.168.78.1` 这个地址要跟着改。
 - 复制大文件/图片不行，只做纯文本。
+
+---
+
+## 十三、发布到 GitHub / Gitee（2026-12-09）
+
+### 结果
+
+- GitHub：https://github.com/yyyyyqh/nixos-vmware-playbook （公开）
+- Gitee：https://gitee.com/ying-qihao/nixos-vmware-playbook （公开）
+
+本地仓库：`C:\Users\YING2\Doubao\chats\2026-12-08\new-chat\nixos-vmware-playbook`
+
+```text
+README.md            本手册
+scripts/clipserve.ps1        宿主机剪贴板 HTTP 服务
+scripts/NixOSClipServe.vbs   宿主机开机静默启动
+scripts/clipfetch.sh         客户机轮询脚本
+scripts/vncx.ps1             VMware 内建 VNC 客户端
+.gitattributes               统一换行符（.sh 用 LF，.ps1/.vbs 用 CRLF）
+```
+
+发布前做了脱敏：`root`（sudo 密码）、`nixos01`（VNC 密码）换成占位符，`echo '$SUDOPW' | sudo -S` 改成 `echo "$SUDOPW" | sudo -S`。
+
+### 命令记录
+
+初始化并提交：
+
+```powershell
+cd C:\Users\YING2\Doubao\chats\2026-12-08\new-chat\nixos-vmware-playbook
+git init -b main
+git add -A
+git commit -m "NixOS on VMware 踩坑手册：剪贴板桥、豆包CLI、VNC自动化"
+```
+
+加两个远端（GitHub 走 SSH，Gitee 走 HTTPS）：
+
+```powershell
+git remote add github git@github.com:yyyyyqh/nixos-vmware-playbook.git
+git remote add gitee  https://gitee.com/ying-qihao/nixos-vmware-playbook.git
+```
+
+推送：
+
+```powershell
+git push -u github main
+git push -u gitee main
+```
+
+以后两边同步，一次推两个：
+
+```powershell
+git push github main; git push gitee main
+```
+
+### 遇到的问题
+
+1. **GitHub 已配 SSH 直接可用**，`ssh -T git@github.com` 返回 `Hi yyyyyqh!`；Gitee 的 SSH key 没上传，`Permission denied (publickey)`，但它本地存了 HTTPS 令牌，走 HTTPS 正常。
+2. **建仓库必须走 API**，本机没装 `gh`，用 Windows 凭据管理器里已有的令牌调 API：
+
+```powershell
+$tok = ((("protocol=https`nhost=gitee.com`n`n" | git credential fill) | Select-String '^password=') -replace '^password=','')
+Invoke-RestMethod "https://gitee.com/api/v5/user/repos" -Method Post -Body @{ access_token=$tok; name='nixos-vmware-playbook' }
+```
+
+GitHub 同理，`POST https://api.github.com/user/repos`，头里带 `Authorization: Bearer <token>`。
+
+3. **Gitee 新建仓库默认是私有的**（`private=True`），要再 PATCH 一次改成公开。注意 PATCH 必须显式给 `ContentType`，不写会报 `The requested content-type '' is not supported`（406）：
+
+```powershell
+Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbook" -Method Patch `
+  -Body "access_token=$tok&name=nixos-vmware-playbook&path=nixos-vmware-playbook&private=false&default_branch=main" `
+  -ContentType 'application/x-www-form-urlencoded'
+```
+
+4. **Gitee 网页版对脚本请求返回 403**，是反爬，不代表仓库有问题；用 `https://gitee.com/api/v5/repos/<owner>/<repo>` 校验更靠谱，公开仓库不加令牌也能读通。
+
+5. Windows 上 `git add` 会提示 `LF will be replaced by CRLF`，`.sh` 文件被改成 CRLF 后在 Linux 里跑会报 `bad interpreter`，所以加了 `.gitattributes`：
+
+```gitattributes
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.vbs text eol=crlf
+```
+
+然后 `git add --renormalize .` 重新规整一遍。
 ---
 
 ## 附：仓库文件说明
