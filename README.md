@@ -724,6 +724,179 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 ```
 
 然后 `git add --renormalize .` 重新规整一遍。
+
+---
+
+## 十四、豆包 CLI 启动失败（service_unavailable）与 SSH 打通（2026-12-09）
+
+### 现象
+
+`doubao --version` 正常返回 2.39.2，但 `doubao` 一启动就退出：
+
+```
+service_unavailable: 共享服务启动期间退出（退出码：1）
+```
+
+### 定位
+
+日志在 `~/.local/share/doubao_cli/logs/native/doubao-20261209.log`，关键两行：
+
+```
+[BDMS] SDK initialized for linux
+[AhaNet] initialization failed: TTNet load failed
+[ServiceIPC] stage=failed connected=0 reason=共享服务启动期间退出（退出码：1）
+```
+
+TTNet 是它的网络库，加载失败说明依赖的动态库没找到。运行目录是 `~/.local/share/doubao_cli/app/current/`，用 nix-ld 的库路径去查缺什么：
+
+```bash
+LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib ldd ~/.local/share/doubao_cli/app/current/libsscronet.so | grep -i "not found"
+```
+
+输出：
+
+```
+libgobject-2.0.so.0 => not found
+libglib-2.0.so.0 => not found
+libnss3.so => not found
+libnssutil3.so => not found
+libnspr4.so => not found
+libgio-2.0.so.0 => not found
+```
+
+### 修复
+
+`/etc/nixos/configuration.nix` 里的 nix-ld 库列表补上 `glib nss nspr`：
+
+```nix
+programs.nix-ld.enable = true;
+programs.nix-ld.libraries = with pkgs; [ gnutls zlib openssl stdenv.cc.cc.lib icu libidn2 nettle p11-kit libunistring glibc libgcrypt libgpg-error libkrb5 libssh2 c-ares nghttp2 libxml2 sqlite expat libffi dbus numactl glib nss nspr ];
+```
+
+一条命令改：
+
+```bash
+echo '$SUDOPW' | sudo -S sed -i 's/numactl \];/numactl glib nss nspr ];/' /etc/nixos/configuration.nix
+echo '$SUDOPW' | sudo -S nixos-rebuild switch
+```
+
+### 顺带踩的坑：rebuild 卡在 status 4
+
+改完 rebuild 报 `switching to system configuration ... failed (status 4)`，原因不是配置写错，而是 `run-vmblock\x2dfuse.mount` 挂载失败：
+
+```
+mount: /run/vmblock-fuse: wrong fs type, bad option, bad superblock on /nix/store/...-vmware-vmblock-fuse
+```
+
+查 `which mount.fuse fusermount fusermount3`，只有 `fusermount3`，缺 `mount.fuse`，systemd 的 `Type=fuse` 找不到助手就失败。手工先挂上，activation 就过了：
+
+```bash
+echo '$SUDOPW' | sudo -S /nix/store/*open-vm-tools-13.1.0/bin/vmware-vmblock-fuse \
+  -o subtype=vmware-vmblock,default_permissions,allow_other /run/vmblock-fuse &
+mount | grep vmblock      # 确认挂上了
+echo '$SUDOPW' | sudo -S nixos-rebuild switch
+```
+
+这个挂载只影响文件夹拖拽，不影响其他功能。长期解法是让 `mount.fuse` 存在（`pkgs.fuse`/`fuse3` 里只有 `mount.fuse3`），目前的做法是每次 rebuild 前先手动挂一次。
+
+### 打通 SSH（强烈建议，别再靠 VNC 打字）
+
+VNC 注入键盘会丢字符、乱序（试过 `doubao --version` 打成 `doubao --dvouebraio-version`），长命令不可靠。客户机开 sshd 之后全走 SSH。
+
+配置（`/etc/nixos/configuration.nix`）：
+
+```nix
+services.openssh.enable = true;
+services.openssh.openFirewall = true;
+services.openssh.settings.PasswordAuthentication = true;
+```
+
+注意第 120 行原本是注释状态 `# services.openssh.enable = true;`，取消注释时要连行首空格一起匹配，否则 sed 不生效：
+
+```bash
+echo '$SUDOPW' | sudo -S sed -i 's/^\([[:space:]]*\)#[[:space:]]*services\.openssh\.enable = true;/\1services.openssh.enable = true;/' /etc/nixos/configuration.nix
+echo '$SUDOPW' | sudo -S nixos-rebuild switch
+systemctl is-active sshd
+ss -tln | grep ':22'
+```
+
+宿主机生成免密密钥并写入客户机 `~/.ssh/authorized_keys`，之后直接：
+
+```powershell
+ssh -i "$env:TEMP\nixvmid2" -o StrictHostKeyChecking=no yqh@192.168.78.138 'doubao --version'
+```
+
+生成密钥时 `-N` 传空口令要用 cmd 转义，PowerShell 里写 `-N '""'` 会把两个引号当成口令，导致登录时 Permission denied：
+
+```powershell
+cmd /c "ssh-keygen -t ed25519 -f `"$env:TEMP\nixvmid2`" -N `"`" -C nixvm-automation -q"
+```
+
+### 登录
+
+版本已自动升到 2.40.2，登录不再是交互式：
+
+```bash
+doubao login --qr=png
+```
+
+输出 `QR_IMAGE=/tmp/org.chromium.Chromium.scoped_dir.xxxx/qrcode.png`，拿豆包手机端扫码确认即可。注意每次重试前要清 `/tmp/org.chromium.Chromium.scoped_dir.*`，否则会复用旧图直接报「二维码已过期」：
+
+```bash
+P=$(pgrep -x doubao); [ -n "$P" ] && kill -9 $P
+rm -rf /tmp/org.chromium.Chromium.scoped_dir.*
+setsid nohup doubao login --qr=png > /tmp/login.log 2>&1 < /dev/null &
+cat /tmp/login.log
+```
+
+别用 `pkill -f doubao`：远程命令字符串里也带 `doubao`，会把自己那条 shell 一起杀掉，SSH 直接断。
+
+同理 `pgrep -f qrloop.sh` 也会匹配到自己，用正则拆一下：
+
+```bash
+P=$(pgrep -f "qrloop[.]sh"); [ -n "$P" ] && kill $P
+```
+
+### 二维码只有 20 秒左右
+
+实测自动续期脚本每 20～40 秒就要重新生成一次，过期后 `doubao login` 直接吐 `auth_unavailable: 登录二维码已过期`。所以「生成二维码 → 传到宿主机 → 人再去扫」这条路很容易超时，扫码要快。
+
+登录成功后验证：
+
+```bash
+doubao auth status --verify
+```
+
+正常输出：
+
+```
+登录成功，账号已通过验证
+用户 ID：xxxxxxxxxxxxx
+设备 ID：xxxxxxxxxxxxx
+```
+
+### 非 TTY 环境跑不了 TUI
+
+SSH 直连不分配终端时：
+
+- `doubao` 直接报 `STARTUP_FAILED: 无法启动 TUI。请检查网络连接后重试。`
+- `doubao -p "..."` 报 `cancelled: 操作已取消。`
+
+用 `script` 包一层造个伪终端就行：
+
+```bash
+script -qc "timeout 90 doubao -p 只回复两个字收到" /tmp/p.log >/dev/null 2>&1
+tr -d "\000" < /tmp/p.log | tail -20
+```
+
+输出：
+
+```
+{"type":"session","session_id":"38458688797588994"}
+收到
+```
+
+在 VNC 的 Konsole 里则是真终端，直接 `doubao` 就能进 TUI，不用包。
 ---
 
 ## 附：仓库文件说明
@@ -734,5 +907,5 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 - `scripts/clipfetch.sh` 客户机轮询脚本，配合 wl-copy 写入 Wayland 剪贴板
 - `scripts/vncx.ps1` VMware 内建 VNC 的 PowerShell 客户端（打字分块、组合键、截屏）
 
-> 文中密码已做占位化处理，自行替换成实际值。
+> 文中密码与账号 ID 已做占位化处理，自行替换成实际值。
 
