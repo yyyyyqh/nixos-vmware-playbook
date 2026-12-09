@@ -354,3 +354,70 @@ doubao --list --limit 10
 doubao --export <会话ID> > history.json
 ```
 
+
+## 五、沙箱（本地执行环境）报错：setup failed 与命令 127
+
+在 NixOS 上跑 `doubao` 让它在终端执行命令时，先遇到：
+
+```
+ERROR · Local execution environment setup failed (UNKNOWN). This turn has ended.
+```
+
+日志里对应：
+
+```
+[agent_infra] method=local_runtime:instance_group:create result_category=7 result_code=430028
+[sandbox] resolved base package ... runtime_type=UserShellOverrideByPrebuilt
+```
+
+430028 表示沙箱找不到 shell 可执行文件，原因是 NixOS 的 `/bin` 下只有一个 `sh`，没有 `/bin/bash`。
+
+### 补标准 shell 路径
+
+`/etc/nixos/configuration.nix` 里加（务必用 store 路径插值，不要用 `/run/current-system/sw/bin/bash`，沙箱内不一定可见 `/run`）：
+
+```nix
+  systemd.tmpfiles.rules = [
+    "L+ /bin/bash - - - - ${pkgs.bashInteractive}/bin/bash"
+    "d /usr/bin 0755 root root -"
+    "L+ /usr/bin/bash - - - - ${pkgs.bashInteractive}/bin/bash"
+    "L+ /usr/bin/sh - - - - ${pkgs.bashInteractive}/bin/bash"
+    "L+ /usr/bin/env - - - - ${pkgs.coreutils}/bin/env"
+  ];
+```
+
+```bash
+sudo nix-instantiate --parse /etc/nixos/configuration.nix
+sudo nixos-rebuild switch
+ls -l /bin/bash /usr/bin/bash /usr/bin/env
+```
+
+改完 setup failed 不再出现；但沙箱内的命令仍全部返回退出码 127 且 stdout 为空，`pwd`、`ls /`、`echo` 都一样。
+
+### 127 的真实原因
+
+CLI 在子进程上挂着网络审计的 preload 库，手动复现即可看到：
+
+```bash
+A=~/.local/share/doubao_cli/app/current
+LD_PRELOAD=$A/libaha_net.so /bin/bash -c 'echo ok'; echo "rc=$?"
+# rc=127，libsscronet.so: cannot open shared object file
+LD_LIBRARY_PATH=$A LD_PRELOAD=$A/libaha_net.so /bin/bash -c 'echo ok'
+# rc=127，缺 libgobject-2.0.so.0（Ubuntu 路径下的 glib，NixOS 默认没有）
+```
+
+该库是针对 Ubuntu/glibc 编译的，注入到 Nix 编译的 bash 后动态链接器直接失败，进程连 stdout 都没打开，所以表现为「127 + 无输出」。与 bubblewrap 无关：`bwrap --unshare-all --dev-bind / / -- /bin/bash -c 'echo ok'` 实测正常。
+
+### 可用绕过
+
+```bash
+doubao -p "执行 pwd 并告诉我完整输出" --permission-mode always_allow
+```
+
+日志显示 `requested_run_in_sandbox=0, permission_mode=allow_all`，命令在沙箱外执行，`pwd` 正常返回 `/home/yqh`。等价但更激进的写法：
+
+```bash
+doubao -p "任务" --dangerously-bypass-approvals-and-sandbox
+```
+
+两者都会跳过审批与沙箱，只在可信任务里使用。要在沙箱内正常运行需要上游把这套 preload / 预置 shell 适配到 NixOS，本地改不动。
