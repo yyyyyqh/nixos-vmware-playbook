@@ -8,6 +8,7 @@
 - [二、启动失败 service_unavailable 的排查](#二启动失败-service_unavailable-的排查)
 - [三、SSH 与登录](#三ssh-与登录)
 - [四、脚本](#四脚本)
+- [五、日常用法](#五日常用法)
 
 ---
 
@@ -283,3 +284,74 @@ tr -d "\000" < /tmp/p.log | tail -20
 - [`qrloop.sh`](../../scripts/doubao/qrloop.sh)：二维码自动续期循环，登录时用，避免手慢导致二维码过期
 
 注意 NixOS 没有 `/bin/bash`，脚本第一行必须是 `#!/usr/bin/env bash`，否则 exec 报「没有那个文件或目录」（rc=127）。
+
+---
+
+## 五、日常用法
+
+### 三种用法
+
+1. 交互界面（TUI）——在虚拟机的 Konsole 里直接跑：
+
+```bash
+doubao
+```
+
+进界面后直接打字提问，回车发送。`/help` 看交互命令，`/exit` 或 `Ctrl+C` 退出。
+
+2. 单次任务——问一句拿结果就走：
+
+```bash
+doubao -p "解释一下这段代码"
+doubao -p "把这个目录的结构列成树" --output-format json
+```
+
+3. 管道喂内容：
+
+```bash
+cat notes.txt | doubao -p "总结以下内容"
+cat prompt.txt | doubao -p -
+```
+
+管道输入须 UTF-8，最多 1 MiB。
+
+> SSH 直连没有 TTY 时 TUI 起不来，用 `script` 包一层：`script -qc "doubao -p 问题" /tmp/p.log`，再 `tr -d "\000" < /tmp/p.log` 看结果。虚拟机里的 Konsole 是真终端，不受影响。
+
+### 常用参数
+
+| 参数 | 作用 |
+| --- | --- |
+| `--model <ID或名称>` | 选模型，名称要能唯一匹配，可先 `doubao model list` 查 |
+| `--effort <强度>` | 推理强度：`none/minimal/low/medium/high/xhigh/max` |
+| `-C <目录>` | 指定工作目录，目录必须已存在，每次调用只能给一次 |
+| `-c` | 续接当前目录最近更新的会话 |
+| `--resume <会话ID>` | 恢复指定会话，省略 ID 会打开交互选择器 |
+| `--list [--limit N]` | 列出未归档会话，`--all` 读全部 |
+| `--export <会话ID>` | 导出会话历史为 `[{query,response}]` JSON |
+| `--output-format text\|json\|stream-json` | 输出格式，`--json` 等价 json |
+| `delete <会话ID> --yes` / `rename <会话ID> "名字"` | 删会话 / 改名字 |
+
+`--dangerously-bypass-approvals-and-sandbox` 会跳过工具审批和沙箱，日常别用。
+
+### 看看有哪些模型
+
+```bash
+doubao model list
+doubao model list --json
+```
+
+当前账号能看到 Auto（默认）、豆包 2.1 Lite、DeepSeek V4.1 Flash / V4 Pro、GLM 5.4 / 5.3、Qwen 4 Max / 3.8 Max、Kimi K3.1 Pro、MiniMax M4、Step 5 等，每个模型支持的 reasoning effort 档位不同。
+
+### 常用组合
+
+```bash
+# 在项目目录里接着上次聊
+doubao -C ~/项目 -c
+
+# 换个强一点的模型问同一个问题
+doubao -p "这段 SQL 为什么慢" --model "DeepSeek V4 Pro" --effort high
+
+# 导出某次会话留档
+doubao --list --limit 10
+doubao --export <会话ID> > history.json
+```
