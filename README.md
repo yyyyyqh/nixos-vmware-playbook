@@ -728,11 +728,15 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 ---
 ---
 
-## 十四、豆包 CLI
+## 十四、延伸文档
 
-安装、依赖修复、登录整条链路单独成一篇：[docs/doubao-cli](docs/doubao-cli/README.md)
+这几个专题都拆成了独立文档，本手册只保留主线：
 
-一句话版本：NixOS 上要先用 nix-ld 补齐 `glib nss nspr`，否则 TTNet 加载失败导致 `service_unavailable`；登录走 `doubao login --qr=png` 扫码，二维码只有 20 秒有效期。
+| 文档 | 内容 |
+| --- | --- |
+| [docs/clipboard.md](docs/clipboard.md) | 剪贴板桥：为什么要自建 HTTP 通道、宿主机服务、客户机轮询、关闭方式、已知限制 |
+| [docs/vnc.md](docs/vnc.md) | VMware 内建 VNC：怎么开、PowerShell 客户端函数表、丢字符和锁屏卡死这些坑 |
+| [docs/doubao-cli/README.md](docs/doubao-cli/README.md) | 豆包 CLI：安装、nix-ld 依赖、service_unavailable 排查、SSH、二维码登录、日常用法 |
 
 ---
 
@@ -740,12 +744,14 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 
 ```text
 .
-├── README.md                     本手册（环境、排查、剪贴板桥、发布流程）
+├── README.md                     本手册：环境速查、宿主机排查、NixOS 常用命令、踩坑记录、发布流程
 ├── docs/
+│   ├── clipboard.md              宿主机 ↔ 虚拟机剪贴板桥
+│   ├── vnc.md                    VMware 内建 VNC 客户端与用法坑
 │   └── doubao-cli/
-│       └── README.md             豆包 CLI 安装 / 依赖 / 登录 全过程
+│       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
-    ├── clipboard/                宿主机↔虚拟机剪贴板桥
+    ├── clipboard/                剪贴板桥三件套
     │   ├── clipserve.ps1         宿主机 TCP 服务，返回 Windows 剪贴板文本
     │   ├── NixOSClipServe.vbs    宿主机开机静默启动上面那个服务
     │   └── clipfetch.sh          客户机轮询并把内容写进 Wayland 剪贴板

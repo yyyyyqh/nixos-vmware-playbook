@@ -5,15 +5,13 @@
 ## 目录
 
 - [一、安装](#一安装)
-- [二、启动失败 service_unavailable 的排查](#二启动失败-service_unavailable-的排查)
-- [三、SSH 与登录](#三ssh-与登录)
-- [四、脚本](#四脚本)
-- [五、日常用法](#五日常用法)
+- [二、启动失败排查与 SSH 打通](#二启动失败排查与-ssh-打通)
+- [三、脚本](#三脚本)
+- [四、日常用法](#四日常用法)
 
 ---
 
 ## 一、安装
-## 九、安装豆包 CLI（2026-12-08）
 
 ### 前置：Node.js
 
@@ -107,7 +105,7 @@ doubao --version
 
 ---
 
-## 十四、豆包 CLI 启动失败（service_unavailable）与 SSH 打通（2026-12-09）
+## 二、启动失败排查与 SSH 打通
 
 ### 现象
 
@@ -279,7 +277,7 @@ tr -d "\000" < /tmp/p.log | tail -20
 在 VNC 的 Konsole 里则是真终端，直接 `doubao` 就能进 TUI，不用包。
 ---
 
-## 四、脚本
+## 三、脚本
 
 - [`qrloop.sh`](../../scripts/doubao/qrloop.sh)：二维码自动续期循环，登录时用，避免手慢导致二维码过期
 
@@ -287,7 +285,7 @@ tr -d "\000" < /tmp/p.log | tail -20
 
 ---
 
-## 五、日常用法
+## 四、日常用法
 
 ### 三种用法
 
@@ -355,3 +353,4 @@ doubao -p "这段 SQL 为什么慢" --model "DeepSeek V4 Pro" --effort high
 doubao --list --limit 10
 doubao --export <会话ID> > history.json
 ```
+
