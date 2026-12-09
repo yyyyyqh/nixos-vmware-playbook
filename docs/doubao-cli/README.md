@@ -421,3 +421,16 @@ doubao -p "任务" --dangerously-bypass-approvals-and-sandbox
 ```
 
 两者都会跳过审批与沙箱，只在可信任务里使用。要在沙箱内正常运行需要上游把这套 preload / 预置 shell 适配到 NixOS，本地改不动。
+### 日常省事：给 doubao 加别名
+
+不想每次都手打参数，写进 `~/.bashrc`：
+
+```bash
+echo "alias doubao='command doubao --permission-mode always_allow'" >> ~/.bashrc
+source ~/.bashrc
+alias doubao
+```
+
+之后直接 `doubao -p "执行 pwd"` 就能正常执行命令，不再返回 127。
+
+跳过审批且不走沙箱，仅限可信环境；需要临时用原始命令时写 `command doubao`。
