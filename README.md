@@ -728,7 +728,64 @@ Invoke-RestMethod "https://gitee.com/api/v5/repos/ying-qihao/nixos-vmware-playbo
 ---
 ---
 
-## 十四、延伸文档
+## 十四、启动菜单与多代管理
+
+### 为什么开机有一堆启动项
+
+每执行一次 `nixos-rebuild switch` 就生成一个**代（generation）**，systemd-boot 会把每代写进启动菜单，默认保留 10 个。这些是不同时间点的系统快照，用来回滚，不是重复安装。
+
+```bash
+sudo nix-env --list-generations -p /nix/var/nix/profiles/system
+```
+
+### 控制保留数量
+
+```nix
+  boot.loader.systemd-boot.configurationLimit = 3;
+```
+
+```bash
+sudo nixos-rebuild switch
+```
+
+systemd-boot 用这个选项；GRUB 才是 `boot.loader.grub.configurationLimit`。
+
+### 清理旧代
+
+```bash
+# 只删指定代
+sudo nix-env --delete-generations 1 2 3 -p /nix/var/nix/profiles/system
+sudo nix-collect-garbage
+
+# 删掉所有非当前代（回滚备份一起没，慎用）
+sudo nix-collect-garbage -d
+```
+
+### 回滚
+
+```bash
+# 启动菜单选旧代进去，确认可用后
+sudo nixos-rebuild --rollback switch
+
+# 或直接切到某代
+sudo /nix/var/nix/profiles/system-9-link/bin/switch-to-configuration switch
+```
+
+### 关键改动清单（configuration.nix）
+
+本环境实际加过的配置：`boot.loader.systemd-boot.enable`、`services.openssh`（enable + openFirewall + PasswordAuthentication）、`programs.nix-ld`（含 gnutls/glib/nss/nspr 等库）、`systemd.tmpfiles.rules`（补 `/bin/bash`、`/usr/bin/{bash,sh,env}`）、`i18n.inputMethod`（fcitx5 + fcitx5-rime）与 `environment.sessionVariables`（GTK/QT_IM_MODULE、XMODIFIERS）。
+
+改配置的固定流程：
+
+```bash
+sudo cp -a /etc/nixos/configuration.nix /etc/nixos/configuration.nix.bak$(date +%m%d%H%M)
+sudo nix-instantiate --parse /etc/nixos/configuration.nix
+sudo nixos-rebuild switch
+```
+
+---
+
+## 十五、延伸文档
 
 这几个专题都拆成了独立文档，本手册只保留主线：
 
