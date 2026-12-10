@@ -172,3 +172,27 @@ release CDN 直链      205 KB/s
 | 快照回滚 | VMware 快照 | `nixos-rebuild --rollback switch` |
 
 启用 hypervisor 之后 VMware 还能开，但会走 Windows Hypervisor Platform，比原来更慢。原虚拟机目录留着当备份即可。
+## 七、桌面图标换成 NixOS 雪花
+
+快捷方式指向 `wt.exe`，图标参数是 `C:\Windows\System32\wsl.exe,0`，所以显示企鹅。换雪花分三步。
+
+**取官方 logo**：nixos.org 首页用的是 SVG 雪花，地址 `https://nixos.org/_astro/nixos-logomark-white-flat-none.C3ZekuS7_2pR7X7.svg`，原色 `#ffffff`，白底桌面看不见，要改成品牌蓝 `#5277C3`。
+
+**渲染成 ico**：SVG 主体是若干 `<polygon points="...">`，`scripts/wsl/mkico.ps1` 用 GDI+ 解析坐标重绘，4% 边距居中缩放，一次输出 16/24/32/48/64/128/256 七个尺寸并打包成 PNG-in-ICO。
+
+```powershell
+pwsh -NoProfile -File scripts\wsl\mkico.ps1
+```
+
+**写回快捷方式**：
+
+```powershell
+$sh = New-Object -ComObject WScript.Shell
+$s = $sh.CreateShortcut("$env:USERPROFILE\Desktop\NixOS.lnk")
+$s.IconLocation = "C:\Users\YING2\bin\icons\nixos.ico,0"
+$s.Save()
+```
+
+再调 `SHChangeNotify(0x08000000, 0, 0, 0)` 刷缓存，桌面立刻生效，不用重启。
+
+注意：ico 文件别删，删了会退回企鹅；想还原就把 `IconLocation` 写回 `C:\Windows\System32\wsl.exe,0`。
