@@ -206,3 +206,18 @@ C:\Windows\System32\curl.exe -sL -o official180.png "https://nixos.org/apple-tou
 ```
 
 `favicon.svg` 是 6 个 `<polygon>`，每块带 `transform="translate(...) rotate(...)"` 和 `linearGradient`（深蓝 `#3e5993→#4d6fb7`、浅蓝 `#6d9bbc→#77b6e1`）。自己解析坐标重绘容易把深浅次序画反，所以最终版 `scripts/wsl/mkico.ps1` 改成组合：16/24/32/48/64 直接取官方 `favicon.ico` 原始条目，128/256 由 `apple-touch-icon.png` 放大并留 14px 边距，白底按亮度 250→200 做 alpha 过渡转透明。
+
+**开始菜单那一条**不是自己建的快捷方式，而是 WSL 注册的，图标另存一份：
+
+```text
+C:\Users\YING2\AppData\Roaming\Microsoft\Windows\Start Menu\NixOS.lnk
+  → 图标 C:\Users\YING2\AppData\Local\wsl\{发行版GUID}\shortcut.ico
+```
+
+直接替换 `shortcut.ico` 就能让开始菜单和终端一起变雪花（原图先备份成 `shortcut.ico.bak`）。终端那边还要改 WSL 生成的 profile 片段：
+
+```text
+%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\Microsoft.WSL\{16057ef6-1557-59b1-9e37-b4ae5959c54f}.json
+```
+
+把 `"icon"` 指向自己的 ico，重启终端生效。发行版 GUID 用 `HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss` 下的 `ShortcutPath` 查，换机器会变；WSL 升级后 `shortcut.ico` 会被重新生成，图标退回企鹅，重跑拷贝即可。
