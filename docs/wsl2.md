@@ -233,3 +233,16 @@ Get-Process -Name WindowsTerminal | Stop-Process -Force
 ```powershell
 Stop-Process -Name explorer -Force
 ```
+
+**标签图标取决于标签怎么开出来的**：`wt -p "NixOS"` 走 profile，用 profile 的 icon（雪花）；`wt wsl.exe -d NixOS --cd ~` 只是跑个可执行文件，图标取 wsl.exe 的（企鹅）。所以桌面和开始菜单的快捷方式都要改成 profile 方式：
+
+```powershell
+$sh = New-Object -ComObject WScript.Shell
+$s = $sh.CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\NixOS.lnk")
+$s.TargetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe"
+$s.Arguments = '-p "NixOS"'
+$s.IconLocation = "C:\Users\YING2\bin\icons\nixos.ico,0"
+$s.Save()
+```
+
+开始菜单那条是 WSL 自动维护的，升级或重装发行版会被改回 `wsl.exe --distribution-id ...`，届时重跑上面的脚本。
