@@ -196,3 +196,13 @@ $s.Save()
 再调 `SHChangeNotify(0x08000000, 0, 0, 0)` 刷缓存，桌面立刻生效，不用重启。
 
 注意：ico 文件别删，删了会退回企鹅；想还原就把 `IconLocation` 写回 `C:\Windows\System32\wsl.exe,0`。
+
+**配色注意**：NixOS 雪花是六块不同深浅的蓝，不是单色。官网首页那个 `nixos-logomark-white-flat` 是纯白版，改单色会失真。正确来源是站点 favicon 一套三件：
+
+```powershell
+C:\Windows\System32\curl.exe -sL -o favicon.svg "https://nixos.org/favicon.svg"
+C:\Windows\System32\curl.exe -sL -o official.ico "https://nixos.org/favicon.ico"
+C:\Windows\System32\curl.exe -sL -o official180.png "https://nixos.org/apple-touch-icon.png"
+```
+
+`favicon.svg` 是 6 个 `<polygon>`，每块带 `transform="translate(...) rotate(...)"` 和 `linearGradient`（深蓝 `#3e5993→#4d6fb7`、浅蓝 `#6d9bbc→#77b6e1`）。自己解析坐标重绘容易把深浅次序画反，所以最终版 `scripts/wsl/mkico.ps1` 改成组合：16/24/32/48/64 直接取官方 `favicon.ico` 原始条目，128/256 由 `apple-touch-icon.png` 放大并留 14px 边距，白底按亮度 250→200 做 alpha 过渡转透明。
