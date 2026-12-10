@@ -795,6 +795,7 @@ sudo nixos-rebuild switch
 | [docs/vnc.md](docs/vnc.md) | VMware 内建 VNC：怎么开、PowerShell 客户端函数表、丢字符和锁屏卡死这些坑 |
 | [docs/doubao-cli/README.md](docs/doubao-cli/README.md) | 豆包 CLI：安装、nix-ld 依赖、service_unavailable 排查、SSH、二维码登录、日常用法 |
 | [docs/ime.md](docs/ime.md) | 中文输入法：fcitx5 + rime-ice 安装、KWin Wayland 前端、输入法组与坑 |
+| [docs/wsl2.md](docs/wsl2.md) | WSL2 上跑 NixOS：启用虚拟化、导入 nixos.wsl、三种启动方式（命令 / 快捷方式 / Terminal profile）、PATH 坑 |
 
 ---
 
@@ -807,6 +808,7 @@ sudo nixos-rebuild switch
 │   ├── clipboard.md              宿主机 ↔ 虚拟机剪贴板桥
 │   ├── vnc.md                    VMware 内建 VNC 客户端与用法坑
 │   ├── ime.md                    中文输入法 fcitx5 + rime-ice
+│   ├── wsl2.md                   WSL2 上跑 NixOS：导入与三种启动方式
 │   └── doubao-cli/
 │       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
@@ -816,6 +818,8 @@ sudo nixos-rebuild switch
     │   └── clipfetch.sh          客户机轮询并把内容写进 Wayland 剪贴板
     ├── vnc/
     │   └── vncx.ps1              VMware 内建 VNC 的 PowerShell 客户端
+    ├── wsl/
+    │   └── nixos.cmd             cmd 里直接敲 nixos 就进 WSL 的包装脚本
     └── doubao/
         └── qrloop.sh             登录二维码自动续期循环
 ```

@@ -1,0 +1,174 @@
+# NixOS on WSL2：导入与启动方式配置
+
+> 环境：Windows 11 26300 / WSL 2.5.9 / NixOS-WSL 2611.7.3（NixOS 26.11）
+> 记录日期：2026-12-10
+
+从 VMware 全虚拟化切到 WSL2 的原因很简单：`wsl` 秒开，剪贴板原生双向，`\\wsl$\NixOS\home\...` 直接进文件，不需要 VNC 也不需要自建剪贴板桥。
+
+---
+
+## 一、前提
+
+WSL2 要能跑，必须先打开 Windows 虚拟化组件（管理员 PowerShell，跑完重启）：
+
+```powershell
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+```
+
+确认：
+
+```powershell
+wsl --status
+```
+
+只回一行「默认版本: 2」就对了。如果还提示「当前计算机配置不支持 WSL2」，说明组件没生效或 BIOS 里虚拟化被关了。
+
+---
+
+## 二、下载镜像
+
+NixOS **不在微软商店**，`wsl --list --online` 里找不到，必须手动下 `nixos.wsl` 再导入。
+
+```text
+https://github.com/nix-community/NixOS-WSL/releases/download/2611.7.3/nixos.wsl
+```
+
+- 大小 598,786,027 字节（571 MB），下完核对一下大小
+- 校验值：同目录的 `nixos.wsl.sha256`
+- 国内加速站大面积失效，实测十几个只有 `301.ee`（56 KB/s）勉强能用，建议用迅雷或 IDM 多线程下载
+
+---
+
+## 三、导入
+
+```powershell
+mkdir C:\WSL\NixOS -Force
+wsl --import NixOS C:\WSL\NixOS "C:\Users\<用户名>\Downloads\nixos.wsl" --version 2
+wsl -s NixOS
+wsl -d NixOS
+```
+
+导入后默认用户是 `nixos`，`wsl -l -v` 里能看到：
+
+```text
+  NAME      STATE      VERSION
+* NixOS     Running    2
+```
+
+`wsl --import` 只认 tar 格式的 rootfs，`nixos.wsl` 就是这个格式，直接导即可，不需要改后缀。
+
+---
+
+## 四、三种启动方式
+
+### 方式 1：命令行 `nixos`
+
+新建 `C:\Users\<用户名>\bin\nixos.cmd`：
+
+```bat
+@echo off
+"C:\Windows\System32\wsl.exe" -d NixOS --cd ~ %*
+```
+
+把 `C:\Users\<用户名>\bin` 加进用户 PATH（不用管理员）：
+
+```powershell
+$p = [Environment]::GetEnvironmentVariable('Path','User')
+[Environment]::SetEnvironmentVariable('Path', "C:\Users\<用户名>\bin;$p", 'User')
+```
+
+新开一个 cmd 或 PowerShell，直接敲：
+
+```bat
+nixos
+nixos -e sh -c "nixos-version"
+```
+
+`%*` 会把参数原样透传给 wsl，所以 `-e`、`-u root`、`--cd /etc/nixos` 这些都能用。
+
+### 方式 2：桌面 / 开始菜单快捷方式
+
+用 Windows Terminal 拉起会比 conhost 好看很多：
+
+```powershell
+$ws = New-Object -ComObject WScript.Shell
+$s = $ws.CreateShortcut("C:\Users\<用户名>\Desktop\NixOS.lnk")
+$s.TargetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe"
+$s.Arguments = "wsl.exe -d NixOS --cd ~"
+$s.IconLocation = "C:\Windows\System32\wsl.exe,0"
+$s.Save()
+```
+
+开始菜单那个放 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\NixOS.lnk`，改个路径就行。
+
+### 方式 3：Windows Terminal 标签页
+
+编辑 `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`，在 `profiles.list` 里追加：
+
+```json
+{
+  "guid": "{7a3f1c52-8d24-4b61-9e0a-5c2d8f4b1e73}",
+  "name": "NixOS",
+  "commandline": "C:\\Windows\\System32\\wsl.exe -d NixOS",
+  "startingDirectory": "~",
+  "icon": "C:\\Windows\\System32\\wsl.exe",
+  "hidden": false
+}
+```
+
+`guid` 随便生成一个 UUID 填进去即可，不能和别人重复。改之前先备份 `settings.json.bak`。
+
+改完打开终端，下拉箭头里会出现 NixOS，也可以 `Ctrl+Shift+空格` 呼出选择菜单。
+
+---
+
+## 五、踩到的坑
+
+### 1. PATH 里丢了 System32
+
+切换虚拟化环境后，已打开的 PowerShell 会话里 `wsl.exe`、`curl.exe`、`cmd.exe`、`git.exe` 全部「无法识别」。系统 PATH 本身是完整的，坏的是会话继承来的环境。
+
+结论：**脚本里一律写全路径**，不要依赖 PATH。
+
+```powershell
+C:\Windows\System32\wsl.exe
+C:\Windows\System32\curl.exe
+C:\Windows\System32\cmd.exe
+C:\Program Files\Git\cmd\git.exe
+```
+
+`nixos.cmd` 里也用全路径调 `wsl.exe`，这样在任何环境都能跑。
+
+### 2. GitHub 大文件下载慢
+
+实测各路径（2026-12，代理 127.0.0.1:7897）：
+
+```text
+GitHub 直连          345 KB/s
+走代理               538 KB/s（峰值，会掉到 70）
+release CDN 直链      205 KB/s
+8 线程分段            0 KB/s（CDN 对并发直接不给数据）
+国内加速站            多数 0，最好的 56 KB/s
+```
+
+多线程分段在这条线路上完全不工作，每个连接都是 0 字节，反而单线程断点续传最稳。用迅雷一类的工具会比裸 curl 好。
+
+### 3. `wsl --install -d NixOS` 会报错
+
+商店里没有这个发行版，这条命令必然失败，别试。
+
+---
+
+## 六、和 VMware 的取舍
+
+| | VMware + NixOS | WSL2 + NixOS |
+| --- | --- | --- |
+| 启动 | 冷启动 20~40 秒 | 秒开，常驻后台 |
+| 图形界面 | 完整 Plasma 桌面 | 无桌面，WSLg 只能跑单个图形程序 |
+| 剪贴板 | 需自建 HTTP 桥 + 轮询脚本 | 原生双向 |
+| 文件互通 | SSH / 手工传 | `\\wsl$\NixOS\home\<用户>` |
+| 系统配置 | `nixos-rebuild switch` | 一样 |
+| 快照回滚 | VMware 快照 | `nixos-rebuild --rollback switch` |
+
+启用 hypervisor 之后 VMware 还能开，但会走 Windows Hypervisor Platform，比原来更慢。原虚拟机目录留着当备份即可。
