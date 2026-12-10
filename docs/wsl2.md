@@ -221,3 +221,15 @@ C:\Users\YING2\AppData\Roaming\Microsoft\Windows\Start Menu\NixOS.lnk
 ```
 
 把 `"icon"` 指向自己的 ico，重启终端生效。发行版 GUID 用 `HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss` 下的 `ShortcutPath` 查，换机器会变；WSL 升级后 `shortcut.ico` 会被重新生成，图标退回企鹅，重跑拷贝即可。
+
+**改完不生效的原因**：Windows Terminal 是多标签单进程，已有 `WindowsTerminal.exe` 在跑时，再点开始菜单或桌面快捷方式只是开新标签，不会重载配置；`Fragments` 里的 profile 片段只在进程启动时读一次。所以必须整个退出：
+
+```powershell
+Get-Process -Name WindowsTerminal | Stop-Process -Force
+```
+
+图标缓存没刷新时，重启资源管理器最快（会关掉文件夹窗口，不影响其他程序）：
+
+```powershell
+Stop-Process -Name explorer -Force
+```
