@@ -151,6 +151,8 @@ programs.nix-ld.enable = true;
 programs.nix-ld.libraries = with pkgs; [ gnutls zlib openssl stdenv.cc.cc.lib icu libidn2 nettle p11-kit libunistring glibc libgcrypt libgpg-error libkrb5 libssh2 c-ares nghttp2 libxml2 sqlite expat libffi dbus numactl glib nss nspr ];
 ```
 
+> 完整库清单和缺库排查的通用流程见 [../nix-ld.md](../nix-ld.md)，本文只保留豆包 CLI 相关的部分。
+
 一条命令改：
 
 ```bash

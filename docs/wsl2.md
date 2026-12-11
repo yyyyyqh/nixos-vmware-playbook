@@ -371,6 +371,8 @@ programs.nix-ld.libraries = with pkgs; [
 
 修好后 `doubao` 不再报 service_unavailable，改成提示 `login_required`，接着 `doubao login` 扫码登录。
 
+> nix-ld 的完整库清单、哪个库管什么、报错怎么对照，单独整理在 [nix-ld.md](nix-ld.md)。新程序缺库先去那里查，别再从零试。想一次扫出所有缺失，用 `bash scripts/wsl/check-missing-libs.sh <目录>`。
+
 ```bash
 sudo nixos-rebuild switch \
   --option substituters "https://mirrors.ustc.edu.cn/nix-channels/store https://cache.nixos.org" \

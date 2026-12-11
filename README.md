@@ -809,6 +809,7 @@ sudo nixos-rebuild switch
 │   ├── vnc.md                    VMware 内建 VNC 客户端与用法坑
 │   ├── ime.md                    中文输入法 fcitx5 + rime-ice
 │   ├── wsl2.md                   WSL2 上跑 NixOS：导入与三种启动方式
+│   ├── nix-ld.md                 让 NixOS 跑通用 Linux 二进制：库清单、缺库定位、症状对照
 │   └── doubao-cli/
 │       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
@@ -819,7 +820,8 @@ sudo nixos-rebuild switch
     ├── vnc/
     │   └── vncx.ps1              VMware 内建 VNC 的 PowerShell 客户端
     ├── wsl/
-    │   └── nixos.cmd             cmd 里直接敲 nixos 就进 WSL 的包装脚本
+    │   ├── nixos.cmd             cmd 里直接敲 nixos 就进 WSL 的包装脚本
+    │   └── check-missing-libs.sh 扫目录下所有 ELF，列出 nix-ld 环境下还缺哪些库
     └── doubao/
         └── qrloop.sh             登录二维码自动续期循环
 ```
