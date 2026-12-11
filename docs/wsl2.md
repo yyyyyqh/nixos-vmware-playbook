@@ -352,8 +352,24 @@ programs.nix-ld.libraries = with pkgs; [
   libxml2
   p11-kit
   libgcrypt
+  libgpg-error
+  glib
+  nss
+  nspr
+  dbus
+  numactl
+  libssh2
+  c-ares
+  nghttp2
+  expat
 ];
 ```
+
+`glib nss nspr` 是给启动时的 TTNet（`libsscronet.so`）用的，缺了会报 `service_unavailable: 共享服务启动期间退出（退出码：1）`，日志里是 `[AhaNet] initialization failed: TTNet load`。
+
+定位方法：`LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib ldd ~/.local/share/doubao_cli/app/current/libsscronet.so | grep -i "not found"`。
+
+修好后 `doubao` 不再报 service_unavailable，改成提示 `login_required`，接着 `doubao login` 扫码登录。
 
 ```bash
 sudo nixos-rebuild switch \
