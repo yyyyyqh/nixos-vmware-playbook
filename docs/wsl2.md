@@ -312,6 +312,17 @@ echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.bashrc
 
 WSL2 镜像里没有 `~/.bashrc`，这条会创建。
 
+注意 `wsl -d NixOS` 启动的是 **login shell**，只读 `/etc/profile` 和 `~/.profile`，不读 `~/.bashrc`，所以还要补一个 `~/.profile`，否则重开终端仍然 `command not found`：
+
+```bash
+cat > ~/.profile <<'EOF'
+export PATH="$HOME/.npm-global/bin:$PATH"
+if [ -n "$BASH_VERSION" ] && [ -f "$HOME/.bashrc" ]; then
+  . "$HOME/.bashrc"
+fi
+EOF
+```
+
 **4. 首次安装会失败**，报：
 
 ```text
