@@ -10,6 +10,39 @@
 
 ---
 
+## 零、一次性基础设施：开启 flakes 与默认镜像
+
+这三行写完，后面所有命令都不用再带一长串 `--option`。`/etc/nixos/configuration.nix`：
+
+```nix
+nix.settings.experimental-features = [ "nix-command" "flakes" ];
+nix.settings.substituters = [ "https://mirrors.ustc.edu.cn/nix-channels/store" "https://cache.nixos.org" ];
+nix.settings.trusted-public-keys = [ "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" ];
+nix.registry.nixpkgs.to = {
+  type = "tarball";
+  url = "https://mirrors.ustc.edu.cn/nix-channels/nixpkgs-unstable/nixexprs.tar.xz";
+};
+```
+
+四行各管什么：
+
+- `experimental-features`：不带它，`nix shell` / `nix run` / `nix search` 直接报 `experimental Nix feature 'nix-command' is disabled`
+- `substituters`：二进制缓存源，装了这三个就不用每次敲 `--option substituters ...`
+- `trusted-public-keys`：配合上面，不写的话镜像站的包会因为签名不可信被拒绝
+- `nix.registry.nixpkgs.to`：把 `nixpkgs#` 这种 flake 引用指向中科大 tarball，而不是去 GitHub 拉（国内经常卡死）
+
+`sudo nixos-rebuild switch` 一次即可。验证：
+
+```bash
+nix registry list | head -1
+# system flake:nixpkgs https://mirrors.ustc.edu.cn/nix-channels/nixpkgs-unstable/nixexprs.tar.xz
+nix shell nixpkgs#cowsay --command cowsay ok
+```
+
+首次 `nix shell` 会解包一份 nixexprs（几百 MB 解压，网络图传 60 MB 左右），之后就全走本地缓存。
+
+---
+
 ## 一、声明式：写进 configuration.nix
 
 这是 NixOS 的推荐做法。`/etc/nixos/configuration.nix`：
@@ -74,7 +107,15 @@ nix-env -u                        # 升级所有包到当前 channel 的版本
 nix-env --rollback                # 回滚到上一次 nix-env 操作前的状态
 ```
 
-### 国内网络一定要带源参数
+### 国内网络：源参数的两种情况
+
+按第零节配好 `nix.settings.substituters` 之后，命令保持干净就行：
+
+```bash
+nix-env -iA nixpkgs.fastfetch
+```
+
+没配过全局（比如刚装好系统的 WSL 镜像），每条命令都得自己带：
 
 ```bash
 nix-env -iA nixpkgs.fastfetch \
@@ -104,16 +145,19 @@ nix-channel --update
 nix shell nixpkgs#ffmpeg          # 开个临时 shell，exit 就没了
 nix run nixpkgs#btop              # 直接跑，不留痕
 nix shell nixpkgs#python3 nixpkgs#poetry   # 一次进多个
+nix shell nixpkgs#ffmpeg --command ffmpeg -version   # 跑一条就走
 ```
 
-这两个要求 flakes 实验特性。本机的 flake 拉取在国内很慢（GitHub tarball），所以更实用的是老写法：
+前提是第零节已经开了 flakes 并把 registry 指到镜像，否则会报 `experimental Nix feature 'nix-command' is disabled`，或者卡在拉 GitHub。
+
+不带 flakes 的等价写法（老路子，channel 直接生效）：
 
 ```bash
 nix-shell -p ffmpeg --run "ffmpeg -version"
 nix-shell -p binutils --run "readelf -d /path/to/binary"
 ```
 
-`nix-shell -p` 不需要 flakes，走的是 channel，速度正常。
+两者区别：`nix shell` 用 flake 引用（`nixpkgs#包名`），配置更容易复现和锁版本；`nix-shell -p` 用 channel 的名字，简单直接。日常敲哪个都行。
 
 ---
 
