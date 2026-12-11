@@ -274,3 +274,99 @@ Stop-Process -Name explorer -Force
 ```
 
 实测 `Get-StartApps` 标识未变，但开始菜单的固定位置仍需右键「固定到开始屏幕」重加一次 —— Win11 删掉了 Shell 的 `pinToStartScreen` 动词，`Verbs()` 里已经列不出来，只能手动。
+
+## 八、在 NixOS(WSL2) 里装豆包 CLI
+
+NixOS 跑不了通用 Linux 二进制，直接 `npm i -g` 一定失败。正确顺序：中科大 channel → Node → npm 全局目录 → nix-ld → 再装。
+
+**1. 给普通用户加中科大 channel**（root 的 `nixos`/`nixos-wsl` channel 别动，重建靠它）：
+
+```bash
+nix-channel --add https://mirrors.ustc.edu.cn/nix-channels/nixpkgs-unstable nixpkgs
+nix-channel --update
+```
+
+`cache.nixos.org` 在这台机器上 `curl` 返回 000，所有装包命令都带上：
+
+```bash
+--option substituters https://mirrors.ustc.edu.cn/nix-channels/store \
+--option trusted-public-keys cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
+```
+
+**2. 装 Node**：
+
+```bash
+nix-env -iA nixpkgs.nodejs_22 \
+  --option substituters https://mirrors.ustc.edu.cn/nix-channels/store \
+  --option trusted-public-keys cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
+```
+
+不要用 `nix profile install nixpkgs#nodejs_22`：系统没开 `nix-command` 实验特性；加上之后又要从 GitHub 拉 nixpkgs tarball，实测十几分钟不动。
+
+**3. npm 全局目录**（`/nix/store` 只读，默认 prefix 不可写）：
+
+```bash
+npm config set prefix $HOME/.npm-global
+echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.bashrc
+```
+
+WSL2 镜像里没有 `~/.bashrc`，这条会创建。
+
+**4. 首次安装会失败**，报：
+
+```text
+Could not start dynamically linked executable: .../.updater-xxxx/update
+NixOS cannot run dynamically linked executables intended for generic linux environments out of the box.
+豆包 CLI 安装失败：更新程序失败（127）。
+```
+
+**5. 开 nix-ld**，在 `/etc/nixos/configuration.nix` 的 `wsl.defaultUser` 后加：
+
+```nix
+programs.nix-ld.enable = true;
+programs.nix-ld.libraries = with pkgs; [
+  stdenv.cc.cc.lib
+  zlib
+  openssl
+  glibc
+  gnutls
+  nettle
+  libidn2
+  libunistring
+  libffi
+  icu
+  libxcrypt
+  krb5
+  sqlite
+  libxml2
+  p11-kit
+  libgcrypt
+];
+```
+
+```bash
+sudo nixos-rebuild switch \
+  --option substituters "https://mirrors.ustc.edu.cn/nix-channels/store https://cache.nixos.org" \
+  --option trusted-public-keys "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+```
+
+结尾报 `user activation for nixos failed` / `status 4` 是 WSL 没 dbus、没 `$DISPLAY`，系统本身已经切换成功，忽略即可。
+
+**6. 缺库怎么快速定位**，别一个个试：
+
+```bash
+nix-shell -p binutils --run "readelf -d ~/.local/share/doubao_cli/app/current/doubao | grep NEEDED"
+```
+
+这套 CLI 的外部依赖只有 `libgnutls.so.30` 和 `libgcrypt.so.20`，其余 `libaha_v8_libm.so`、`libmetasecml.so` 等是它自带的，二进制带 `RPATH=$ORIGIN`，同目录能找到，不用处理。
+
+**7. 重装并验证**：
+
+```bash
+npm install -g "@bytedance/doubao-cli" --registry=https://registry.npmjs.org/
+doubao --version    # doubao 2.40.2
+```
+
+`--version`、`--help` 都不需要登录，判断装没装好最方便。
+
+**路径速查**：命令 `~/.npm-global/bin/doubao`，本体 `~/.local/share/doubao_cli/app/current/`，安装包缓存 `.../app/downloads/`，nix-ld 库 `/run/current-system/sw/share/nix-ld/lib`，配置备份 `/etc/nixos/configuration.nix.bak`。
