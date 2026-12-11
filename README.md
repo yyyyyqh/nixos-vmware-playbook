@@ -812,6 +812,7 @@ sudo nixos-rebuild switch
 │   ├── nix-ld.md                 让 NixOS 跑通用 Linux 二进制：库清单、缺库定位、症状对照
 │   ├── fastfetch.md              终端系统信息与雪花 logo：安装、参数、配置、自动显示
 │   ├── packages.md               NixOS 装软件的三种方式、批量安装、和 apt 的对照
+│   ├── asciinema.md              录制终端操作：cast 文件、回放、转 GIF
 │   └── doubao-cli/
 │       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
