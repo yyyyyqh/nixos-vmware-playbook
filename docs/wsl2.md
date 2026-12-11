@@ -255,3 +255,7 @@ Stop-Process -Name explorer -Force
 ```
 
 代价是：从开始菜单点开后的标签页图标仍是 wsl.exe 的默认图标；要雪花标签页就用桌面快捷方式（参数 `-p "NixOS"`）。
+
+**icon 支持 base64**：`icon` 字段除了本地路径，也认 `data:image/png;base64,...`，实测标签页正常显示。64×64 PNG 转出来约 3.8 KB，好处是不依赖外部 ico 文件，坏处是配置文件变长（`settings.json` 里几百 KB 的 base64 不好维护）。`icon` 还能直接写 emoji。
+
+但 base64 救不了命令行标签：`wt wsl.exe -d NixOS` 没有 profile 上下文，`icon` 无处可挂，WT 只能用可执行文件的图标。
