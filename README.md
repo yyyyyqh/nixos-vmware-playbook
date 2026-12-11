@@ -810,6 +810,7 @@ sudo nixos-rebuild switch
 │   ├── ime.md                    中文输入法 fcitx5 + rime-ice
 │   ├── wsl2.md                   WSL2 上跑 NixOS：导入与三种启动方式
 │   ├── nix-ld.md                 让 NixOS 跑通用 Linux 二进制：库清单、缺库定位、症状对照
+│   ├── fastfetch.md              终端系统信息与雪花 logo：安装、参数、配置、自动显示
 │   └── doubao-cli/
 │       └── README.md             豆包 CLI 安装 / 依赖 / 登录 / 日常用法
 └── scripts/
