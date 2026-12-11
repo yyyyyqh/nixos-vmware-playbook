@@ -19,9 +19,25 @@ asciinema --version      # 3.2.1
 
 ## 二、录制与回放
 
+### 第一次用：三分钟上手
+
+在 Windows Terminal 的 NixOS 标签里：
+
+```bash
+asciinema rec test.cast      # 1. 开始录，看到 recording asciicast to test.cast 就是在录了
+ls -l                        # 2. 正常敲你想录的东西
+exit                         # 3. 结束，提示 recording finished
+asciinema play test.cast     # 4. 回放，按当时的打字速度重现
+ls -lh test.cast             # 5. 看体积，通常几 KB 到几十 KB
+```
+
+走通这一遍就有手感了。
+
+### 常用命令
+
 ```bash
 asciinema rec demo.cast        # 开始录，exit 或 Ctrl+D 结束
-asciinema play demo.cast       # 回放（会按原来的打字速度重现）
+asciinema play demo.cast       # 回放
 asciinema cat demo.cast        # 直接刷出全部内容，不等时间轴
 ```
 
@@ -60,6 +76,24 @@ asciinema convert demo.cast demo.txt
 ```
 
 适合把操作过程塞进文档或 issue。
+
+### 几个容易忽略的细节
+
+- 只录一条命令就结束：`asciinema rec -c "ls -l /nix/store | head" one.cast`
+
+- 文件默认落在当前目录（一般是 `~`），想拿到 Windows 桌面：
+
+  ```bash
+  cp demo.cast /mnt/c/Users/YING2/Desktop/
+  ```
+
+- **不要用 `sudo asciinema rec`**：录出来的文件属主变成 root，之后普通用户删不掉、也改不了
+
+- 录制中可以正常用 `vim`、`htop` 这类全屏程序，回放一样正常，只是文件会大一些
+
+- 只有录制的那个终端标签内的操作会进文件。同一个 WSL 发行版，另开一个标签敲的命令、或者从 VSCode 终端操作的，都不会被录进去
+
+- Ctrl+C 在录制中会中断当前命令（这是正常终端行为），不会中断录制；要停录制用 `exit` 或 `Ctrl+D`
 
 ---
 
