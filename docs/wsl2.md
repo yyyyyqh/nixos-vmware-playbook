@@ -166,6 +166,8 @@ release CDN 直链      205 KB/s
 | --- | --- | --- |
 | 启动 | 冷启动 20~40 秒 | 秒开，常驻后台 |
 | 图形界面 | 完整 Plasma 桌面 | 无桌面，WSLg 只能跑单个图形程序 |
+
+> 想让 WSL2 里也有完整桌面（xrdp + mstsc + XFCE），连不上 0x204、黑屏、窗口拖不动、dock 找不到这些坑单独整理在 [xrdp.md](xrdp.md)。
 | 剪贴板 | 需自建 HTTP 桥 + 轮询脚本 | 原生双向 |
 | 文件互通 | SSH / 手工传 | `\\wsl$\NixOS\home\<用户>` |
 | 系统配置 | `nixos-rebuild switch` | 一样 |
