@@ -107,12 +107,35 @@ C:\Windows\System32\wsl.exe -l -v
 
 注意：在 WSL 内部用 `setsid nohup sleep infinity &` 启动**不管用**。`wsl.exe` 一退出，那个进程跟着没了，VM 照样关。必须让 Windows 侧进程挂着。
 
-开机自启（可选，管理员 PowerShell）：
+### 开机自启（登录触发）
+
+**必须做在 Windows 侧**。WSL 里的 systemd timer 在这里没有任何意义 —— 它要跑起来的前提就是 WSL 已经被拉起来了，而"被拉起来"正是要解决的问题，鸡生蛋。
+
+脚本 `C:\Users\YING2\bin\wsl-keepalive.ps1`：
 
 ```powershell
-schtasks /create /tn "WSL-NixOS-Keepalive" /sc onlogon /rl highest ^
-  /tr "\"C:\Windows\System32\wsl.exe\" -d NixOS --exec sleep infinity"
+Start-Process -FilePath "C:\Windows\System32\wsl.exe" `
+    -ArgumentList '-d','NixOS','--','exec','sleep','infinity' `
+    -WindowStyle Hidden
 ```
+
+注册计划任务（普通权限即可，不需要管理员）：
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" `
+  -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\Users\YING2\bin\wsl-keepalive.ps1"'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName "WSL-NixOS-Keepalive" -Action $action -Trigger $trigger -Settings $settings -Force
+```
+
+验证：手动跑一次 `Start-ScheduledTask -TaskName "WSL-NixOS-Keepalive"`，任务本身几秒就结束（`LastTaskResult = 0`），但它拉起的 `wsl.exe` 会留在后台，`wsl -l -v` 保持 `Running`。
+
+**走过的弯路**：
+
+- 用 `wscript.exe` 包一个 VBS（`sh.Run cmd, 0, False`）看起来最干净、完全不闪窗，但实测**拉不起保活**：日志有执行记录，`Get-Process wsl` 数量不变，Linux 侧也没有新的 `sleep infinity`。同样一条命令换成 PowerShell 的 `Start-Process -WindowStyle Hidden` 立刻就生效。走 VBS 这条路会白折腾半天。
+- 别去"清理重复的保活进程"。`wsl.exe` 之间共享同一个 VM 会话，`Stop-Process` 掉几个之后剩下的也会跟着退出，VM 立刻 `Stopped`（实测把 8 个清到 1 个，结果是全没了）。重复的留着无害。
+- `schtasks /create /sc onlogon` 也可以，但 `/tr` 里嵌套引号很难写对，用 `Register-ScheduledTask` 省事。
 
 ---
 
