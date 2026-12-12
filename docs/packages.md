@@ -227,3 +227,54 @@ NixOS 的"回滚"能力就是靠这些旧代实现的，清理之后就没法回
 | 多版本共存 | 很难 | 天然支持 | 天然支持 |
 
 核心差别：apt 改的是"系统当前状态"，NixOS 的声明式改的是"系统的定义"。前者装完就散，后者随时能重建出一模一样的机器。
+
+---
+
+## 八、实例：声明式装 tldr（2026-12-12）
+
+`tldr` 是 man 的「示例版」：不讲全部参数，只给几条最常用写法。页面来自社区仓库 [tldr-pages/tldr](https://github.com/tldr-pages/tldr)，客户端有多个实现，nixpkgs 里的 `tldr` 是 Rust 版的 tlrc。
+
+这种常驻工具走声明式，写进 `environment.systemPackages`：
+
+```nix
+environment.systemPackages = with pkgs; [
+  xterm
+  firefox
+  i3
+  tldr
+];
+```
+
+```bash
+sudo nixos-rebuild switch
+```
+
+一次 sed 加进去也行，改完记得先验语法：
+
+```bash
+sudo cp /etc/nixos/configuration.nix /etc/nixos/configuration.nix.bak-tldr
+sudo sed -i 's/^    i3$/    i3\n    tldr/' /etc/nixos/configuration.nix
+sudo nix-instantiate --parse /etc/nixos/configuration.nix > /dev/null && echo OK
+```
+
+验证：
+
+```bash
+which tldr          # /run/current-system/sw/bin/tldr
+tldr --version      # tldr 3.4.4 (Client Specification 2.3)
+tldr tar
+```
+
+日常用法：
+
+```bash
+tldr tar                     # 查某个命令
+tldr --list                  # 只列本地已缓存的命令，没查过的不显示
+tldr -u                      # 更新已有缓存
+tldr --platform windows tar  # 看 Windows 平台版本，同一命令各平台参数不一样
+```
+
+两个容易误会的地方：
+
+- 页面是**按需联网拉取**再缓存的。第一次 `tldr 某命令` 要联网，之后离线可看。缓存落在 `~/.cache/tldr/pages/`，刚装完只有查过的那几个，所以 `--list` 输出很短是正常的，不是装坏了。
+- 它只给例子，不替代 `man`。要完整参数说明还是 `man 命令`。用 `nix-env -iA nixpkgs.tldr` 装到用户 profile 也能用，但重装系统就丢，常驻工具更适合写进配置。
