@@ -218,6 +218,8 @@ X-GNOME-Autostart-Phase=Desktop
 
 `xfce4-notifyd` 是同一个根因，会弹「Unable to start notification daemon / wlr-layer-shell」。它只是通知功能不可用，点掉（`application-exit`）不影响桌面；想彻底压掉就给它也套同样一层 `sh -c` 包装。
 
+> 2026-12-12 补：上面这些都是补丁。真正一次解决的办法是在 xrdp 会话入口就把 `WAYLAND_DISPLAY` 清掉，见第九节。
+
 ---
 
 ## 六、面板（panel-1 / dock）位置
@@ -307,8 +309,67 @@ pkill -f xrdp-sesexec
 | 会话启动脚本 | `startwm.sh`：source `/etc/profile` → exec `xfce4-session` |
 | 面板配置 | `~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml` |
 | 自启项目录 | `~/.config/autostart/` |
-| 会话显示号 | `:10`（`X11DisplayOffset=10`） |
+| 会话显示号 | `:10` 起（`X11DisplayOffset=10`，被占用会递增到 :11、:12，用 `ls /tmp/.X11-unix/` 确认） |
 | xrdp 端口 | 3390 |
 | 用户 | `nixos`（sudo 免密） |
 
 > `sudo -n passwd nixos` 可以直接改密码，不用输旧密码；`passwd -S nixos` 看状态，第二列是 `P` 表示已设置。
+
+---
+
+## 九、点 File Manager 冒出 Windows 任务栏（RAIL 窗口）
+
+现象：在 mstsc 里点文件管理器或桌面图标，屏幕上多出一个带 Windows 标题栏、标题写着 `nixos - Thunar (NixOS)` 的窗口，Windows 任务栏上同时出现一个 Thunar 图标。
+
+Windows 侧枚举可见窗口，一眼就能确认：
+
+```powershell
+# 用 EnumWindows 列出 <pid> | <class> | <title>
+[EW2]::List() | Where-Object { $_ -match 'RAIL' }
+# 35496 | RAIL_WINDOW | [WARN:COPY MODE] nixos - Thunar (NixOS)
+```
+
+`RAIL_WINDOW` 说明这个窗口不是 mstsc 画面的一部分，而是 WSLg 的 RAIL 投递窗口 —— Linux 程序被当成 Windows 原生窗口贴到桌面上，所以 Windows 任务栏会多一个 Thunar。
+
+根因还是 `WAYLAND_DISPLAY`：会话环境里带着 WSLg 的 `wayland-0`，GTK 程序启动时优先选 Wayland 后端，于是连到 WSLg 的 compositor，窗口经 RAIL 输出到 Windows。之前面板/dock 时有时无、xfdesktop 黑屏，也是同一个原因（程序跑了 Wayland 后端，窗口根本不在 xrdp 的 X 屏幕上）。
+
+**一次解决的办法**：把 xrdp 的 window manager 从裸 `xfce4-session` 换成一个先洗环境的脚本，改 `/etc/nixos/configuration.nix`：
+
+```nix
+services.xrdp = {
+  enable = true;
+  port = 3390;
+  defaultWindowManager = "${pkgs.writeScript "xrdp-startwm" ''
+    #!${pkgs.runtimeShell}
+    if [ -f /etc/profile ]; then . /etc/profile; fi
+    unset WAYLAND_DISPLAY
+    unset WAYLAND_SOCKET
+    export GDK_BACKEND=x11
+    export QT_QPA_PLATFORM=xcb
+    export XDG_SESSION_TYPE=x11
+    export XDG_CURRENT_DESKTOP=XFCE
+    exec ${pkgs.xfce.xfce4-session}/bin/xfce4-session
+  ''}";
+  openFirewall = false;
+};
+```
+
+```bash
+sudo nixos-rebuild switch
+sudo systemctl restart xrdp-sesman
+sudo systemctl restart xrdp
+```
+
+之后 `cat /etc/xrdp/startwm.sh` 应指向 `/nix/store/...-xrdp-startwm`。
+
+验证三点：
+
+1. 新会话里 `pgrep -a xfce4-panel` 有进程，桌面有壁纸和图标，没有 `wlr-layer-shell` 弹窗；
+2. Windows 侧枚举窗口查不到 `RAIL_WINDOW`；
+3. 点 File Manager，Thunar 出现在 mstsc 画面里，Windows 任务栏不变。
+
+踩过的坑：
+
+- 只 `restart xrdp` 不动 `xrdp-sesman`，旧 sesman 会继续用旧启动脚本，新会话照样是脏的。
+- 清会话要连 Xorg 一起杀（`sudo kill -9 <Xorg :10 的 pid>`），否则显示号被占着，下一个会话跳到 `:11`、`:12`，所有写死 `DISPLAY=:10` 的手工命令全报 `cannot open display`。
+- 旧会话残留的孤儿进程（`ppid=1`）会一直挂着 RAIL 窗口，用 `sudo kill -9 <pid>` 清掉。
