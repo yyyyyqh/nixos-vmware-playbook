@@ -278,3 +278,80 @@ tldr --platform windows tar  # 看 Windows 平台版本，同一命令各平台�
 
 - 页面是**按需联网拉取**再缓存的。第一次 `tldr 某命令` 要联网，之后离线可看。缓存落在 `~/.cache/tldr/pages/`，刚装完只有查过的那几个，所以 `--list` 输出很短是正常的，不是装坏了。
 - 它只给例子，不替代 `man`。要完整参数说明还是 `man 命令`。用 `nix-env -iA nixpkgs.tldr` 装到用户 profile 也能用，但重装系统就丢，常驻工具更适合写进配置。
+
+---
+
+## 九、实例：vi / vim（2026-12-12）
+
+NixOS 里 `vi` 不是独立的一个包，它是 vim 的另一个入口（同一份二进制，靠启动时的程序名决定以 vi 兼容模式跑）。所以装 vim 等于 vi 也一起有了，不用分开装。
+
+```nix
+  # vi / vim
+  programs.vim.enable = true;
+  programs.vim.defaultEditor = true;
+```
+
+```bash
+sudo nixos-rebuild switch
+```
+
+验证：
+
+```bash
+which vi vim
+# /run/current-system/sw/bin/vi
+# /run/current-system/sw/bin/vim
+
+vim --version | head -3
+# VIM - Vi IMproved 9.2（2026 Feb 14）
+# Included patches: 1-1252
+```
+
+两个都可以直接跑，`vi` 是软链接，指向同一个包里的 `bin/vi`。
+
+### 版本特性
+
+```bash
+vim --version | grep -o -E '\+clipboard|\+python3|\+lua|\+syntax|\+mouse' | sort -u
+# +clipboard +mouse +syntax
+```
+
+默认的 `pkgs.vim` 带 `+clipboard`（能跟系统剪贴板互通）、`+syntax`、`+mouse`，**不带** `+python3` / `+lua`。纯写配置、改脚本完全够用；要靠 Python/Lua 写的插件（YouCompleteMe、neovim 风格的 Lua 配置）才需要换完整版：
+
+```nix
+  programs.vim.package = pkgs.vim-full;
+```
+
+```bash
+sudo nixos-rebuild switch
+```
+
+`vim-full` 体积大不少，按需再换。
+
+### EDITOR 已经指过去了
+
+`programs.vim.defaultEditor = true` 会设系统环境变量 `EDITOR=vim`，`git commit`、`crontab -e`、`sudoedit`、`systemctl edit` 这些直接开 vim，不用每次手动指定。
+
+```bash
+echo $EDITOR    # vim
+```
+
+### 配置写在哪
+
+两种都行，建议先用第二种（可复现）：
+
+```bash
+# 1. 传统方式
+vim ~/.vimrc
+```
+
+```nix
+# 2. 声明式，写进 configuration.nix
+programs.vim.extraConfig = ''
+  set number
+  set tabstop=2
+  set expandtab
+'';
+```
+
+`extraConfig` 生成的是系统级 `vimrc`，`~/.vimrc` 里同名选项会覆盖它。想装插件走 `programs.vim.plugins`，插件由 Nix 管理，升级时跟着版本走，不会出现插件和 vim 版本对不上的问题。
