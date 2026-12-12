@@ -60,6 +60,8 @@ fish -l -c 'echo $PATH'
 
 唯一要注意：`environment.sessionVariables` 之类通过 PAM 注入的变量，在 fish 登录时是否生效取决于 PAM 配置，`echo $变量` 确认一下就行。
 
+**但 `fish -l` 看到的这个 PATH 不代表远程桌面里也一样**。xrdp 会话的环境只由 `/etc/profile` 拼出来，不含 `~/.npm-global/bin`，那一段是 `~/.bashrc` 里补的，fish 不读。症状和修法见第七节。
+
 ---
 
 ## 四、语法差异（从 bash 过来最容易踩的）
@@ -114,3 +116,83 @@ wsl -d NixOS -e bash -lc "mv ~/.config/fish ~/.config/fish.bak"
 ```
 
 因为 `wsl -e bash` 是显式指定 shell，不走 `/etc/passwd` 那条路。
+
+---
+
+## 七、换成 fish 后 doubao 打不开（PATH 里少了 npm 全局目录）
+
+### 症状
+
+bash 当默认 shell 时，远程桌面里打开终端敲 `doubao` 正常；把默认 shell 换成 fish 后，同一个终端里敲 `doubao` 提示找不到命令：
+
+```
+fish: Unknown command: doubao
+```
+
+但在 `wsl -d NixOS` 开的窗口里 fish 又能用，容易让人以为 fish 本身有问题。
+
+### 根因：PATH 的来源不一样
+
+`doubao` 是用 npm 全局装的，实际位置 `~/.npm-global/bin/doubao`。这个目录进 PATH 靠的是用户家目录里的两行：
+
+```bash
+# ~/.bashrc 第 1 行
+export PATH="$HOME/.npm-global/bin:$PATH"
+# ~/.profile 第 2 行
+export PATH="$HOME/.npm-global/bin:$PATH"
+```
+
+两条路径互相验证：
+
+- **bash 能用**：交互式 bash 启动时会读 `~/.bashrc`，PATH 自动补上；`wsl -d NixOS` 走登录 shell，读 `~/.profile`，也补上。
+- **fish 不能用**：fish 既不读 `~/.bashrc` 也不读 `~/.profile`，而 xrdp 会话（xfce4-session → xfce4-terminal）的环境只由 `/etc/profile` 生成，里面本来就没有 `~/.npm-global/bin`。
+
+实测 xfce4-session 的 PATH（`tr '\0' '\n' < /proc/<xfce4-session pid>/environ | grep ^PATH`）：
+
+```
+/run/wrappers/bin:/home/nixos/.nix-profile/bin:/nix/profile/bin:/home/nixos/.local/state/nix/profile/bin:/etc/profiles/per-user/nixos/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin
+```
+
+没有任何 npm 全局目录。用这份 PATH 跑 `fish --no-config` 复现故障：
+
+```
+which: no doubao in (/run/wrappers/bin:/home/nixos/.nix-profile/bin:...)
+exit=1
+```
+
+### 修法：声明式给 fish 补路径
+
+在 `/etc/nixos/configuration.nix` 的 fish 段加一行 `shellInit`：
+
+```nix
+  programs.fish.enable = true;
+  # fish 不读 ~/.bashrc，npm 全局目录必须在这里补进 PATH，否则 doubao 等 npm 工具找不到
+  programs.fish.shellInit = ''
+    fish_add_path /home/nixos/.npm-global/bin
+  '';
+  users.users.nixos.shell = pkgs.fish;
+```
+
+```bash
+sudo nixos-rebuild switch
+```
+
+`shellInit` 会被写进 `/etc/fish/config.fish`，每个 fish 实例（交互/非交互、GUI/终端）启动时都执行一遍；`fish_add_path` 自己会去重，重复执行不会把 PATH 撑成好几份。
+
+### 验证
+
+用真实 xfce4-session 的完整环境变量跑 fish（`env -i` 清空再逐个灌回去，`script` 给一个伪终端）：
+
+```bash
+envargs=(); while IFS= read -r -d "" e; do envargs+=("$e"); done < /proc/$(pgrep -x xfce4-session | head -1)/environ
+env -i "${envargs[@]}" script -qec 'fish -i -c "which doubao; doubao --version"' /dev/null
+```
+
+输出是 `~/.npm-global/bin/doubao` 和 `doubao 2.40.2` 就说明修好了，不用重启会话，终端里新开一个 fish 进程即可。
+
+### 经验和坑
+
+1. **别只测 `bash -lc` 就下结论**：登录 shell 的 PATH 和 GUI 会话的 PATH 是两套，差的就是 `~/.bashrc` 里那几行。
+2. **PATH 靠 `~/.bashrc` 补，是切换 shell 的定时炸弹**：所有跨 shell 的工具（npm/pnpm 全局包、`~/bin` 里的自制脚本）都会中招。要么放进 `/etc/profile`，要么按 shell 各补一份。
+3. **`fish -l -c 'echo $PATH'` 看到的完整 PATH 会误导**：那是登录模式，GUI 终端里是非登录非交互，两者来源不同。
+4. 判断"是 fish 的问题还是 PATH 的问题"最省事的办法：`fish --no-config -i -c 'which 命令'`。加了 `--no-config` 还找不到，就是 PATH 缺；不带能找到，就是配置文件的事。

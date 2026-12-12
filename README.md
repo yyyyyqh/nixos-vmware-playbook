@@ -812,7 +812,7 @@ sudo nixos-rebuild switch
 │   ├── nix-ld.md                 让 NixOS 跑通用 Linux 二进制：库清单、缺库定位、症状对照
 │   ├── fastfetch.md              终端系统信息与雪花 logo：安装、参数、配置、自动显示
 │   ├── packages.md               NixOS 装软件的三种方式、批量安装、和 apt 的对照
-│   ├── fish.md                   fish shell：声明式安装、设为默认、语法差异、退回 bash
+│   ├── fish.md                   fish shell：声明式安装、设为默认、语法差异、退回 bash、PATH 缺失导致 doubao 打不开
 │   ├── asciinema.md              录制终端操作：cast 文件、回放、转 GIF
 │   ├── scheduled-tasks.md        定时任务：systemd timer 与 Windows 计划任务两种做法
 │   ├── gpu.md                    WSL2 GPU 加速：CUDA/Vulkan 可用，OpenGL 实测更慢
